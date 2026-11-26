@@ -97,3 +97,10 @@ zig-out/
 ##################
 
 .idea/
+
+# iOS CMake build directories & SwiftPM build outputs
+build-ios/
+build-ios-static/
+.build/
+.swiftpm/
+!scripts/build_ios.sh

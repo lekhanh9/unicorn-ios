@@ -1022,11 +1022,28 @@ static inline void *alloc_code_gen_buffer(struct uc_struct *uc)
     int prot = PROT_WRITE | PROT_READ | PROT_EXEC;
     int flags = MAP_PRIVATE | MAP_ANONYMOUS;
     size_t size = tcg_ctx->code_gen_buffer_size;
-    void *buf;
+    void *buf = MAP_FAILED;
+#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
+    bool used_map_jit = false;
+#ifdef USE_MAP_JIT
+    if (jit_write_protect_supported()) {
+        buf = mmap(NULL, size, prot, flags | MAP_JIT, -1, 0);
+        if (buf != MAP_FAILED) {
+            used_map_jit = true;
+        }
+    }
+#endif
+    if (!used_map_jit) {
+        buf = mmap(NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
+        uc->current_executable = false;
+    }
+    uc->no_map_jit = !used_map_jit;
+#else
 #ifdef USE_MAP_JIT
     flags |= MAP_JIT;
 #endif
     buf = mmap(NULL, size, prot, flags, -1, 0);
+#endif
     if (buf == MAP_FAILED) {
         return NULL;
     }
@@ -1079,7 +1096,10 @@ static inline void code_gen_alloc(struct uc_struct *uc, size_t tb_size)
     tcg_ctx->code_gen_buffer = alloc_code_gen_buffer(uc);
     tcg_ctx->initial_buffer = tcg_ctx->code_gen_buffer;
     tcg_ctx->initial_buffer_size = tcg_ctx->code_gen_buffer_size;
+    uc->tcg_buffer = tcg_ctx->initial_buffer;
     uc->tcg_buffer_size = tcg_ctx->initial_buffer_size;
+    uc->tcg_mprotect_size = tcg_ctx->initial_buffer_size;
+    uc->tcg_icache_size = 0;
     if (tcg_ctx->code_gen_buffer == NULL) {
         fprintf(stderr, "Could not allocate dynamic translator buffer\n");
         exit(1);
@@ -1706,7 +1726,7 @@ TranslationBlock *tb_gen_code(CPUState *cpu,
     int gen_code_size, search_size, max_insns;
 
     assert_memory_lock();
-#ifdef HAVE_PTHREAD_JIT_PROTECT
+#if defined(HAVE_PTHREAD_JIT_PROTECT) || (defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__)))
     tb_exec_unlock(cpu->uc);
 #endif
     phys_pc = get_page_addr_code(env, pc);
@@ -2172,7 +2192,7 @@ void tcg_flush_softmmu_tlb(struct uc_struct *uc)
 }
 
 
-#if defined(__APPLE__) && defined(HAVE_PTHREAD_JIT_PROTECT) && (defined(__arm__) || defined(__aarch64__))
+#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
 static bool tb_exec_is_locked(struct uc_struct *uc)
 {
     return uc->current_executable;
@@ -2180,11 +2200,26 @@ static bool tb_exec_is_locked(struct uc_struct *uc)
 
 static void tb_exec_change(struct uc_struct *uc, bool executable)
 {
-    assert_executable(uc->current_executable);
+    uc_assert_executable(uc, uc->current_executable);
     if (uc->current_executable != executable) {
-        jit_write_protect(executable);
-        uc->current_executable = executable;
-        assert_executable(executable);
+        if (uc->tcg_ctx) {
+            if (uc->tcg_ctx->region.end &&
+                (uintptr_t)uc->tcg_ctx->region.end > (uintptr_t)uc->tcg_ctx->initial_buffer) {
+                uc->tcg_mprotect_size = (size_t)((uintptr_t)uc->tcg_ctx->region.end -
+                                                 (uintptr_t)uc->tcg_ctx->initial_buffer);
+            }
+            if (uc->tcg_ctx->code_gen_ptr &&
+                (uintptr_t)uc->tcg_ctx->code_gen_ptr > (uintptr_t)uc->tcg_ctx->initial_buffer) {
+                size_t used = (size_t)((uintptr_t)uc->tcg_ctx->code_gen_ptr -
+                                       (uintptr_t)uc->tcg_ctx->initial_buffer);
+                if (used > uc->tcg_mprotect_size) {
+                    used = uc->tcg_mprotect_size;
+                }
+                uc->tcg_icache_size = used;
+            }
+        }
+        uc_jit_write_protect(uc, executable);
+        uc_assert_executable(uc, executable);
     }
 }
 #else /* not needed on non-Darwin platforms */

@@ -422,6 +422,9 @@ struct uc_struct {
     FlatView *empty_view; // Static function variable moved from flatviews_init
 
     uint32_t tcg_buffer_size; // The buffer size we are going to use
+    void *tcg_buffer;         // Base address of the TCG code_gen_buffer
+    size_t tcg_mprotect_size; // Size of the TCG buffer excluding guard page
+    size_t tcg_icache_size;   // Used code size for icache invalidation
 #ifdef WIN32
     PVOID seh_handle;
     void *seh_closure;
@@ -431,6 +434,7 @@ struct uc_struct {
     uint64_t nested; // the nested level of all exposed API
     bool thread_executable_entry;
     bool current_executable;
+    bool no_map_jit;
     bool skip_sync_pc_on_exit;
 };
 
