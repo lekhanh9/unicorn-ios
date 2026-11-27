@@ -1,5 +1,6 @@
 import XCTest
 import Darwin
+import MachO
 @testable import UnicornSwift
 @testable import CoreADISwift
 
@@ -77,6 +78,37 @@ final class CoreADISwiftTests: XCTestCase {
             return scanned == 0 ? 0 : (scanned - baseAddr)
         }
         XCTAssertEqual(found, 4)
+    }
+
+    func testFindEntryOffsetParsesLCMain() throws {
+        var bytes = Data()
+        var header = mach_header_64(
+            magic: MH_MAGIC_64,
+            cputype: CPU_TYPE_ARM64,
+            cpusubtype: CPU_SUBTYPE_ARM64_ALL,
+            filetype: UInt32(MH_EXECUTE),
+            ncmds: 1,
+            sizeofcmds: UInt32(MemoryLayout<entry_point_command>.size),
+            flags: 0,
+            reserved: 0
+        )
+        var mainCmd = entry_point_command(
+            cmd: 0x80000028, // LC_MAIN
+            cmdsize: UInt32(MemoryLayout<entry_point_command>.size),
+            entryoff: 0x12340,
+            stacksize: 0
+        )
+        withUnsafeBytes(of: &header) { bytes.append(contentsOf: $0) }
+        withUnsafeBytes(of: &mainCmd) { bytes.append(contentsOf: $0) }
+
+        let fileURL = tempDir.appendingPathComponent("synthetic_macho")
+        try bytes.write(to: fileURL)
+
+        let fd = Darwin.open(fileURL.path, O_RDONLY)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        defer { if fd >= 0 { Darwin.close(fd) } }
+
+        XCTAssertEqual(MachOLoader.findEntryOffset(fd: fd), 0x12340)
     }
 
     func testDualModeInitializeAndStatusCallsWhenBinariesPresent() throws {

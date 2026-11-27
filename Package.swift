@@ -1,5 +1,9 @@
 // swift-tools-version: 5.7
+import Foundation
 import PackageDescription
+
+let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+let staticUnicornLib = "\(packageRoot)/build-ios/out/lib/libunicorn.a"
 
 let package = Package(
     name: "UnicornSwift",
@@ -27,8 +31,7 @@ let package = Package(
                 .headerSearchPath("../../build-ios/out/include")
             ],
             linkerSettings: [
-                .unsafeFlags(["-Lbuild-ios/out/lib"]),
-                .linkedLibrary("unicorn")
+                .unsafeFlags([staticUnicornLib])
             ]
         ),
         .target(

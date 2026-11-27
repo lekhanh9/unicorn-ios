@@ -36,7 +36,7 @@ public enum CoreADIError: Error, LocalizedError, Equatable {
 }
 
 public final class CoreADIEngine {
-    private static let kAdidMainOffset: UInt = 0xdeb98
+    private static let kAdidMainFallbackOffset: UInt = 0xdeb98
     private static let kAdidMigDemuxFallbackOffset: UInt = 0x14d4
     private static let kAdidTextSizeFallback: Int = 0x198000
     private static let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
@@ -88,6 +88,7 @@ public final class CoreADIEngine {
     private var adidBase: UnsafeMutableRawPointer?
     private var adidSpan: Int = 0
     private var adidSlide: Int = 0
+    private var adidMainOffset: UInt = kAdidMainFallbackOffset
 
     private var akdBase: UnsafeMutableRawPointer?
     private var akdSpan: Int = 0
@@ -176,6 +177,7 @@ public final class CoreADIEngine {
         adidBase = nil
         adidSpan = 0
         adidSlide = 0
+        adidMainOffset = Self.kAdidMainFallbackOffset
 
         if let base = akdBase, akdSpan > 0 {
             munmap(base, akdSpan)
@@ -262,7 +264,10 @@ public final class CoreADIEngine {
                     throw CoreADIError.nativeLoadFailed
                 }
                 if seg.filesize > 0 {
-                    _ = pread(fd, segPtr, Int(seg.filesize), off_t(seg.fileoff))
+                    guard MachOLoader.preadAll(fd: fd, buffer: segPtr, count: Int(seg.filesize), offset: off_t(seg.fileoff)) else {
+                        munmap(base, totalSpan)
+                        throw CoreADIError.nativeLoadFailed
+                    }
                 }
             }
         }
@@ -270,6 +275,11 @@ public final class CoreADIEngine {
         adidBase = base
         adidSpan = totalSpan
         adidSlide = slide
+        if let entryOff = MachOLoader.findEntryOffset(fd: fd) {
+            adidMainOffset = UInt(truncatingIfNeeded: entryOff)
+        } else {
+            adidMainOffset = Self.kAdidMainFallbackOffset
+        }
 
         do {
             try MachOLoader.applyRebase(fd: fd, slide: slide, segments: segments)
@@ -297,7 +307,7 @@ public final class CoreADIEngine {
         guard let adidBase = adidBase else {
             throw CoreADIError.nativeLoadFailed
         }
-        let mainAddr = UInt(bitPattern: adidBase) + Self.kAdidMainOffset
+        let mainAddr = UInt(bitPattern: adidBase) + adidMainOffset
         guard let mainPtr = UnsafeMutableRawPointer(bitPattern: mainAddr) else {
             throw CoreADIError.nativeLoadFailed
         }
@@ -361,7 +371,10 @@ public final class CoreADIEngine {
                 throw CoreADIError.nativeLoadFailed
             }
             if seg.filesize > 0 {
-                _ = pread(fd, segPtr, Int(seg.filesize), off_t(seg.fileoff))
+                guard MachOLoader.preadAll(fd: fd, buffer: segPtr, count: Int(seg.filesize), offset: off_t(seg.fileoff)) else {
+                    munmap(base, totalSpan)
+                    throw CoreADIError.nativeLoadFailed
+                }
             }
         }
 

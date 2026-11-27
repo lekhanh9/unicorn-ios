@@ -79,7 +79,7 @@ public final class UnicornARM64Runtime {
     private static let kFakeXpcPeer: UInt64 = 0xAD1D0002
     private static let kFakeXpcClient: UInt64 = 0xAD1D0003
 
-    private static let kAdidMainOffset: UInt64 = 0xdeb98
+    private static let kAdidMainFallbackOffset: UInt64 = 0xdeb98
     private static let kAdidMigDemuxOffset: UInt64 = 0x14d4
     private static let kAdidTextSize: UInt64 = 0x198000
     private static let kCoreADIMigPacketSize: Int = 56
@@ -280,6 +280,12 @@ public final class UnicornARM64Runtime {
     // MARK: - Thunk Generation & Symbol Resolution
 
     private func createSvcThunk(_ svcId: UInt16) -> UInt64 {
+        guard let tMem = thunkMem else { return 0 }
+        let thunkLimit = UInt64(UInt(bitPattern: tMem)) + UInt64(Self.kThunkSize)
+        guard thunkCursor + 16 <= thunkLimit else {
+            fputs("[UnicornARM64] ERROR: SVC thunk table exhausted\n", stderr)
+            return 0
+        }
         var svcInstr: UInt32 = 0xD4000001 | (UInt32(svcId) << 5)
         var retInstr: UInt32 = 0xD65F03C0
         let addr = thunkCursor
@@ -366,8 +372,10 @@ public final class UnicornARM64Runtime {
             if seg.vmsize == 0 || seg.name.contains("__PAGEZERO") { continue }
             if seg.filesize > 0 {
                 let dstAddr = UInt(bitPattern: Int(bitPattern: UInt(truncatingIfNeeded: seg.vmaddr)) &+ slide)
-                if let dst = UnsafeMutableRawPointer(bitPattern: dstAddr) {
-                    _ = pread(fd, dst, Int(seg.filesize), off_t(seg.fileoff))
+                guard let dst = UnsafeMutableRawPointer(bitPattern: dstAddr),
+                      MachOLoader.preadAll(fd: fd, buffer: dst, count: Int(seg.filesize), offset: off_t(seg.fileoff)) else {
+                    munmap(base, span)
+                    throw UnicornRuntimeError.machOMapFailed("Failed reading segment \(seg.name)")
                 }
             }
         }
@@ -402,7 +410,8 @@ public final class UnicornARM64Runtime {
         let textSize = mapped.segments.first(where: { $0.name == "__TEXT" }).map { min(Int($0.vmsize), mapped.span) } ?? Int(Self.kAdidTextSize)
         let scanned = MachOLoader.scanMigDemux(textBase: mapped.base, textSize: textSize)
         migDemuxAddr = scanned != 0 ? scanned : (UInt64(UInt(bitPattern: mapped.base)) + Self.kAdidMigDemuxOffset)
-        adidMainAddr = UInt64(UInt(bitPattern: mapped.base)) + Self.kAdidMainOffset
+        let entryOffset = MachOLoader.findEntryOffset(fd: fd) ?? Self.kAdidMainFallbackOffset
+        adidMainAddr = UInt64(UInt(bitPattern: mapped.base)) + entryOffset
     }
 
     public func loadAkd(path: String) throws {

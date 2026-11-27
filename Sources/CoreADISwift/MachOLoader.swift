@@ -88,6 +88,7 @@ public enum MachOLoader {
     private static let lcReexportDylib: UInt32 = 0x8000001f
     private static let lcDyldInfo: UInt32 = 0x22
     private static let lcDyldInfoOnly: UInt32 = 0x80000022
+    private static let lcMain: UInt32 = 0x80000028
     private static let lcDyldChainedFixups: UInt32 = 0x80000034
 
     private static let attrPureInstructions: UInt32 = 0x80000000
@@ -195,6 +196,22 @@ public enum MachOLoader {
             offset += off_t(lc.cmdsize)
         }
         return segments
+    }
+
+    /// Parse `LC_MAIN` (`entry_point_command.entryoff`) from a Mach-O 64-bit file descriptor.
+    public static func findEntryOffset(fd: Int32) -> UInt64? {
+        guard let mh = try? readMachHeader(fd: fd) else { return nil }
+        var offset = off_t(MemoryLayout<mach_header_64>.size)
+
+        for _ in 0..<mh.ncmds {
+            guard let lc = readStruct(fd: fd, offset: offset, as: load_command.self) else { break }
+            if lc.cmd == lcMain,
+               let ep = readStruct(fd: fd, offset: offset, as: entry_point_command.self) {
+                return ep.entryoff
+            }
+            offset += off_t(lc.cmdsize)
+        }
+        return nil
     }
 
     // MARK: - 3-Tier Executable Mapping
@@ -466,31 +483,36 @@ public enum MachOLoader {
                         break
                     }
                     let raw = slotPtr.pointee
-                    // DYLD_CHAINED_PTR_64_OFFSET (pointer_format == 6)
-                    if ptrFmt == 6 {
+                    // DYLD_CHAINED_PTR_64 (2) and DYLD_CHAINED_PTR_64_OFFSET (6)
+                    if ptrFmt == 6 || ptrFmt == 2 {
                         let isBind = ((raw >> 63) & 1) != 0
                         let next = (raw >> 51) & 0xFFF
 
                         if isBind {
                             let ordinal = Int(raw & 0xFFFFFF)
-                            let addendByte = Int8(bitPattern: UInt8((raw >> 24) & 0xFF))
-                            let addend = Int64(addendByte)
+                            // Per <mach-o/fixup-chains.h>: dyld_chained_ptr_64_bind.addend is unsigned 8-bit (0..255)
+                            let inlineAddend = Int64((raw >> 24) & 0xFF)
 
-                            if let symName = readChainedImportName(
+                            if let imp = readChainedImport(
                                 data: fixupData,
                                 importsOffset: importsOffset,
                                 importsFormat: importsFormat,
                                 symbolsOffset: symbolsOffset,
                                 ordinal: ordinal
                             ) {
-                                let target = resolver(symName)
-                                slotPtr.pointee = (target == 0) ? 0 : (target &+ UInt64(bitPattern: addend))
+                                let target = resolver(imp.name)
+                                let totalAddend = imp.addend &+ inlineAddend
+                                slotPtr.pointee = (target == 0) ? 0 : (target &+ UInt64(bitPattern: totalAddend))
                             } else {
                                 slotPtr.pointee = 0
                             }
                         } else {
-                            let targetRVA = raw & 0xFFFFFFFFF
-                            slotPtr.pointee = targetRVA &+ minAddr &+ slideU64
+                            let target = raw & 0xFFFFFFFFF
+                            let high8 = ((raw >> 36) & 0xFF) << 56
+                            let rebased = (ptrFmt == 6)
+                                ? (target &+ minAddr &+ slideU64)
+                                : (target &+ slideU64)
+                            slotPtr.pointee = rebased | high8
                         }
 
                         if next == 0 { break }
@@ -749,7 +771,7 @@ public enum MachOLoader {
         return buf
     }
 
-    private static func preadAll(
+    public static func preadAll(
         fd: Int32,
         buffer: UnsafeMutableRawPointer,
         count: Int,
@@ -848,35 +870,42 @@ public enum MachOLoader {
         data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self) }
     }
 
-    private static func readChainedImportName(
+    private static func readChainedImport(
         data: [UInt8],
         importsOffset: Int,
         importsFormat: UInt32,
         symbolsOffset: Int,
         ordinal: Int
-    ) -> String? {
+    ) -> (name: String, addend: Int64)? {
         let nameOffset: Int
+        let importAddend: Int64
         switch importsFormat {
         case 1: // DYLD_CHAINED_IMPORT (4 bytes)
             let entryOff = importsOffset + ordinal * 4
             guard entryOff + 4 <= data.count else { return nil }
             let word = loadUInt32(data, at: entryOff)
             nameOffset = Int((word >> 9) & 0x7FFFFF)
+            importAddend = 0
         case 2: // DYLD_CHAINED_IMPORT_ADDEND (8 bytes)
             let entryOff = importsOffset + ordinal * 8
             guard entryOff + 8 <= data.count else { return nil }
             let word = loadUInt32(data, at: entryOff)
             nameOffset = Int((word >> 9) & 0x7FFFFF)
+            let addend32 = Int32(bitPattern: loadUInt32(data, at: entryOff + 4))
+            importAddend = Int64(addend32)
         case 3: // DYLD_CHAINED_IMPORT_ADDEND64 (16 bytes)
             let entryOff = importsOffset + ordinal * 16
             guard entryOff + 16 <= data.count else { return nil }
             let qword = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: entryOff, as: UInt64.self) }
             nameOffset = Int((qword >> 32) & 0xFFFFFFFF)
+            let addend64 = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: entryOff + 8, as: UInt64.self) }
+            importAddend = Int64(bitPattern: addend64)
         default:
             let entryOff = importsOffset + ordinal * 4
             guard entryOff + 4 <= data.count else { return nil }
             let word = loadUInt32(data, at: entryOff)
             nameOffset = Int((word >> 9) & 0x7FFFFF)
+            importAddend = 0
         }
 
         let strStart = symbolsOffset + nameOffset
@@ -885,7 +914,7 @@ public enum MachOLoader {
         while strEnd < data.count && data[strEnd] != 0 {
             strEnd += 1
         }
-        return String(decoding: data[strStart..<strEnd], as: UTF8.self)
+        return (String(decoding: data[strStart..<strEnd], as: UTF8.self), importAddend)
     }
 
     private static func readUInt32(at address: UInt64) -> UInt32 {

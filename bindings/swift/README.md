@@ -38,16 +38,17 @@ In Xcode, add the package via **File -> Add Package Dependencies...** and link `
 ## 3. Running `UnicornSwift`
 
 ```swift
+import Foundation
 import UnicornSwift
 
-let uc = try UnicornEngine(arch: .arm64, mode: .littleEndian)
-try uc.mapMemory(address: 0x10000, size: 0x1000, permissions: [.read, .execute])
+let uc = try UnicornEngine(arch: .arm64, mode: .arm)
+try uc.mapMemory(address: 0x10000, size: 0x1000, perms: [.read, .exec])
 // Write ARM64 machine code: mov x0, #42; ret
-let code: [UInt8] = [0x40, 0x05, 0x80, 0xd2, 0xc0, 0x03, 0x5f, 0xd6]
-try uc.writeMemory(address: 0x10000, bytes: code)
-try uc.writeRegister(.arm64(.lr), value: 0x10008)
+let code = Data([0x40, 0x05, 0x80, 0xd2, 0xc0, 0x03, 0x5f, 0xd6])
+try uc.writeMemory(address: 0x10000, data: code)
+try uc.writeRegister(ARM64Register.x30, value: 0x10008)
 try uc.start(begin: 0x10000, until: 0x10008)
-let x0 = try uc.readRegister(.arm64(.x0)) // 42
+let x0 = try uc.readRegister(ARM64Register.x0) // 42
 ```
 
 ## 4. Running `CoreADISwift` & Tests
@@ -58,4 +59,6 @@ Run the test suite with SwiftPM (after `sh scripts/build_ios.sh`):
 swift test
 ```
 
-`CoreADISwift` wraps `UnicornSwift` and `CUnicorn` to emulate/drive CoreADI / `adid` workloads on iOS without requiring dynamic JIT entitlements in non-JIT configurations.
+`CoreADISwift` drives CoreADI / `adid` workloads on iOS in dual mode:
+- **Native mode (default)**: loads signed/TrustCache system `adid` and `akd` binaries in-process without needing JIT.
+- **Unicorn ARM64 fallback (`ANISETTE_ENGINE_MODE=unicorn`)**: emulates `adid` and `akd` via `UnicornSwift` using W^X `mprotect` (RW ↔ RX) + `sys_icache_invalidate` (requires `dynamic-codesigning` entitlement or jailbreak/`CS_DEBUGGED` on iOS).
