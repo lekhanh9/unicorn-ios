@@ -1,0 +1,112 @@
+name: Build UnicornTCI XCFramework
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/xcframework.yml'
+      - 'CMakeLists.txt'
+      - 'qemu/**'
+      - 'include/**'
+      - 'uc.c'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-xcframework:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CMake
+        run: |
+          which cmake || brew install cmake
+
+      - name: Build TCI static libraries (iOS, iOS Simulator, macOS)
+        run: |
+          set -euo pipefail
+          CC_BIN="$(xcrun -f clang)"
+          JOBS="$(sysctl -n hw.ncpu)"
+
+          build_slice() {
+            local name="$1"
+            local sdk="$2"
+            local arch="$3"
+            local target="$4"
+            local sysroot
+            sysroot="$(xcrun --sdk "$sdk" --show-sdk-path)"
+
+            echo "=== Building $name ($sdk / $arch / $target) ==="
+            rm -rf "build-$name"
+            cmake -B "build-$name" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER="$CC_BIN" \
+              -DCMAKE_OSX_ARCHITECTURES="$arch" \
+              -DCMAKE_OSX_SYSROOT="$sysroot" \
+              -DUNICORN_ARCH=aarch64 \
+              -DUNICORN_ENABLE_TCI=ON \
+              -DUNICORN_BUILD_TESTS=OFF \
+              -DUNICORN_INSTALL=OFF \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DUNICORN_LEGACY_STATIC_ARCHIVE=ON \
+              -DCMAKE_C_FLAGS="-target ${target} -O2"
+
+            if [ -f "build-$name/config-host.h" ]; then
+              sed 's/#define HAVE_PTHREAD_JIT_PROTECT 1/\/* HAVE_PTHREAD_JIT_PROTECT disabled for TCI *\//' \
+                "build-$name/config-host.h" > "build-$name/config-host.h.tmp"
+              mv "build-$name/config-host.h.tmp" "build-$name/config-host.h"
+            fi
+
+            cmake --build "build-$name" -j"$JOBS"
+            ls -lh "build-$name/libunicorn.a"
+          }
+
+          build_slice "ios-arm64"       "iphoneos"        "arm64"  "arm64-apple-ios14.0"
+          build_slice "sim-arm64"       "iphonesimulator" "arm64"  "arm64-apple-ios14.0-simulator"
+          build_slice "sim-x86_64"      "iphonesimulator" "x86_64" "x86_64-apple-ios14.0-simulator"
+          build_slice "macos-arm64"     "macosx"          "arm64"  "arm64-apple-macos12.0"
+          build_slice "macos-x86_64"    "macosx"          "x86_64" "x86_64-apple-macos12.0"
+
+          mkdir -p out/sim out/macos out/headers/unicorn
+          cp -f include/unicorn/*.h out/headers/unicorn/
+          cat > out/headers/module.modulemap << 'EOF'
+          module Unicorn {
+              header "unicorn/unicorn.h"
+              export *
+          }
+          EOF
+
+          lipo -create build-sim-arm64/libunicorn.a build-sim-x86_64/libunicorn.a -output out/sim/libunicorn.a
+          lipo -create build-macos-arm64/libunicorn.a build-macos-x86_64/libunicorn.a -output out/macos/libunicorn.a
+
+          rm -rf Unicorn.xcframework UnicornTCI.xcframework.zip
+          xcodebuild -create-xcframework \
+            -library build-ios-arm64/libunicorn.a -headers out/headers \
+            -library out/sim/libunicorn.a         -headers out/headers \
+            -library out/macos/libunicorn.a       -headers out/headers \
+            -output Unicorn.xcframework
+
+          zip -r -y UnicornTCI.xcframework.zip Unicorn.xcframework
+          CHECKSUM="$(shasum -a 256 UnicornTCI.xcframework.zip | awk '{print $1}')"
+          echo "CHECKSUM=$CHECKSUM" | tee UnicornTCI.xcframework.zip.sha256
+          ls -lh UnicornTCI.xcframework.zip
+
+      - name: Publish Release v2.1.4-tci
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.1.4-tci
+          name: "UnicornTCI 2.1.4 (Zero-JIT TCI XCFramework)"
+          body: |
+            Pure-C Unicorn 2.1.4 ARM64 TCI (Tiny Code Interpreter, ZERO JIT / ZERO PROT_EXEC) XCFramework.
+
+            Slices:
+            - `ios-arm64` (iOS 14.0+)
+            - `ios-arm64_x86_64-simulator` (iOS 14.0+)
+            - `macos-arm64_x86_64` (macOS 12.0+)
+          files: |
+            UnicornTCI.xcframework.zip
+            UnicornTCI.xcframework.zip.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
