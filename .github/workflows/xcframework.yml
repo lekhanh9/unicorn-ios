@@ -73,9 +73,9 @@ jobs:
 
           mkdir -p out/sim out/macos out/headers/unicorn
           cp -f include/unicorn/*.h out/headers/unicorn/
-          cat > out/headers/module.modulemap << 'EOF'
+          cat > out/headers/unicorn/module.modulemap << 'EOF'
           module Unicorn {
-              header "unicorn/unicorn.h"
+              header "unicorn.h"
               export *
           }
           EOF
@@ -95,11 +95,11 @@ jobs:
           echo "CHECKSUM=$CHECKSUM" | tee UnicornTCI.xcframework.zip.sha256
           ls -lh UnicornTCI.xcframework.zip
 
-      - name: Publish Release v2.1.4-tci
+      - name: Publish Release v2.1.4-tci.2
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.4-tci
-          name: "UnicornTCI 2.1.4 (Zero-JIT TCI XCFramework)"
+          tag_name: v2.1.4-tci.2
+          name: "UnicornTCI 2.1.4-tci.2 (Zero-JIT TCI XCFramework)"
           body: |
             Pure-C Unicorn 2.1.4 ARM64 TCI (Tiny Code Interpreter, ZERO JIT / ZERO PROT_EXEC) XCFramework.
 
