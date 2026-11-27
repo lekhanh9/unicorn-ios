@@ -1023,7 +1023,12 @@ static inline void *alloc_code_gen_buffer(struct uc_struct *uc)
     int flags = MAP_PRIVATE | MAP_ANONYMOUS;
     size_t size = tcg_ctx->code_gen_buffer_size;
     void *buf = MAP_FAILED;
-#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
+#ifdef CONFIG_TCG_INTERPRETER
+    /* In TCI mode, code_gen_buffer holds bytecode interpreted in C — pure RW, zero JIT/PROT_EXEC. */
+    buf = mmap(NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
+    uc->current_executable = false;
+    uc->no_map_jit = true;
+#elif defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
     bool used_map_jit = false;
 #ifdef USE_MAP_JIT
     if (jit_write_protect_supported()) {
@@ -2192,7 +2197,7 @@ void tcg_flush_softmmu_tlb(struct uc_struct *uc)
 }
 
 
-#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
+#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__)) && !defined(CONFIG_TCG_INTERPRETER)
 static bool tb_exec_is_locked(struct uc_struct *uc)
 {
     return uc->current_executable;

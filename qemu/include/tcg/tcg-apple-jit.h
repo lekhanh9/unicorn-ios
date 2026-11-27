@@ -30,7 +30,7 @@
 #include "stdbool.h"
 #include "qemu/compiler.h"
 
-#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
+#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__)) && !defined(CONFIG_TCG_INTERPRETER)
 
 #include <TargetConditionals.h>
 #include <sys/mman.h>
@@ -125,7 +125,7 @@ static inline void assert_executable(bool executable)
 #endif
 
 
-#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__))
+#if defined(__APPLE__) && (defined(__arm__) || defined(__aarch64__)) && !defined(CONFIG_TCG_INTERPRETER)
 
 /* write protect enable = write disable */
 static inline void jit_write_protect(int enabled)

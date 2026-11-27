@@ -210,7 +210,11 @@ int main(void)
     failed |= test_arm64_alu();
     failed |= test_arm64_fp_simd();
     failed |= test_arm64_svc_and_unmapped_1to1();
-    failed |= test_x86_64_basic();
+    if (uc_arch_supported(UC_ARCH_X86)) {
+        failed |= test_x86_64_basic();
+    } else {
+        printf("SKIP test_x86_64_basic (UC_ARCH_X86 not compiled in)\n");
+    }
     if (failed) {
         fprintf(stderr, "iOS smoke tests FAILED\n");
         return 1;
