@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-xcframework:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -43,8 +43,10 @@ jobs:
             cmake -B "build-$name" \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_C_COMPILER="$CC_BIN" \
+              -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
               -DCMAKE_OSX_ARCHITECTURES="$arch" \
               -DCMAKE_OSX_SYSROOT="$sysroot" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET="" \
               -DUNICORN_ARCH=aarch64 \
               -DUNICORN_ENABLE_TCI=ON \
               -DUNICORN_BUILD_TESTS=OFF \
