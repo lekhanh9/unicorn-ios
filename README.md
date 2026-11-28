@@ -1,62 +1,42 @@
-Unicorn Engine
-==============
+# unicorn-ios
 
-[![pypi downloads](https://pepy.tech/badge/unicorn)](https://pepy.tech/project/unicorn)
-[![Fuzzing Status](https://oss-fuzz-build-logs.storage.googleapis.com/badges/unicorn.svg)](https://bugs.chromium.org/p/oss-fuzz/issues/list?sort=-opened&can=1&q=proj:unicorn)
+A fork of [Unicorn Engine](https://github.com/unicorn-engine/unicorn) (2.1.4) built for iOS 14.0+, iOS Simulator, and macOS 12.0+ with **TCI (Tiny Code Interpreter)** enabled so ARM64 emulation works on stock, non-jailbroken iOS devices without `MAP_JIT` or `PROT_EXEC`.
 
-**LOOKING FOR CONTRIBUTORS!** See [this](https://github.com/unicorn-engine/unicorn/issues/2237).
-==============
+## What's Changed from Upstream
 
-<p align="center">
-<img width="250" src="docs/unicorn-logo.png">
-</p>
+- Added `UNICORN_ENABLE_TCI=ON` support (QEMU's software Tiny Code Interpreter backend for TCG) so code translation runs purely in `PROT_READ | PROT_WRITE` memory.
+- Disabled `HAVE_PTHREAD_JIT_PROTECT` for iOS targets.
+- Added `scripts/build_ios.sh` for building `libunicorn.a` for `arm64-apple-ios`.
+- Added `.github/workflows/xcframework.yml` to build and publish `UnicornTCI.xcframework.zip` (`ios-arm64`, `ios-arm64_x86_64-simulator`, `macos-arm64_x86_64`) for Swift Package Manager.
 
-Unicorn is a lightweight, multi-platform, multi-architecture CPU emulator framework, based on [QEMU](http://qemu.org).
+## Prebuilt XCFramework (SwiftPM)
 
-Unicorn offers some unparalleled features:
+Download `UnicornTCI.xcframework.zip` from [Releases](https://github.com/lekhanh9/unicorn-ios/releases) or reference it as a `.binaryTarget` in `Package.swift`:
 
-- Multi-architecture: ARM, ARM64 (ARMv8), M68K, MIPS, PowerPC, RISCV, SPARC, S390X, TriCore and X86 (16, 32, 64-bit)
-- Clean/simple/lightweight/intuitive architecture-neutral API
-- Implemented in pure C language, with bindings for Crystal, Clojure, Visual Basic, Perl, Rust, Ruby, Python, Java, .NET, Go, Delphi/Free Pascal, Haskell, Pharo, Lua and Zig.
-- Native support for Windows & *nix (with Mac OSX, Linux, Android, *BSD & Solaris confirmed)
-- High performance via Just-In-Time compilation
-- Support for fine-grained instrumentation at various levels
-- Thread-safety by design
-- Distributed under free software license GPLv2
+```swift
+.binaryTarget(
+    name: "Unicorn",
+    url: "https://github.com/lekhanh9/unicorn-ios/releases/download/v2.1.4-tci.2/UnicornTCI.xcframework.zip",
+    checksum: "2b446d736f327bfa3f1f5bf891dc752acb188d3f57c8c7ae38b7891b1c58e0ac"
+)
+```
 
-Further information is available at http://www.unicorn-engine.org
+## Building from Source (iOS ARM64)
 
+```sh
+sh scripts/build_ios.sh
+```
 
-License
--------
+Set `SDKROOT` if you want to target a specific iOS SDK path. Output headers and `libunicorn.a` are written to `build-ios/out/`.
 
-This project is released under the [GPL license](COPYING).
+## Upstream Unicorn Engine
 
+Unicorn is a lightweight, multi-platform, multi-architecture CPU emulator framework based on [QEMU](https://www.qemu.org/).
 
-Compilation & Docs
-------------------
+- Upstream repository: https://github.com/unicorn-engine/unicorn
+- Build docs: [docs/COMPILE.md](docs/COMPILE.md)
+- FAQ: [docs/FAQ.md](docs/FAQ.md)
 
-See [docs/COMPILE.md](docs/COMPILE.md) file for how to compile and install Unicorn.
+## License
 
-More documentation is available in [docs/README.md](docs/README.md).
-
-For common questions, read [docs/FAQ.md](docs/FAQ.md) before raising an issue.
-
-Contact
--------
-
-[Contact us](http://www.unicorn-engine.org/contact/) via mailing list, email or twitter for any questions.
-
-
-Join [our group](https://t.me/+lnNl0fPpyCYzZmVh) for instant feedback.
-
-Contribute
-----------
-
-If you want to contribute, please pick up something from our [Github issues](https://github.com/unicorn-engine/unicorn/issues).
-
-We also maintain a list of more challenged problems in [milestones](https://github.com/unicorn-engine/unicorn/milestones) for our regular release.
-
-Please send pull request to our [dev branch](https://github.com/unicorn-engine/unicorn/tree/dev).
-
-[CREDITS.TXT](CREDITS.TXT) records important contributors of our project.
+This project is licensed under the GNU General Public License v2.0. See [COPYING](COPYING) and [CREDITS.TXT](CREDITS.TXT).

@@ -6,19 +6,17 @@ ROOT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
 if [ -z "${SDKROOT:-}" ]; then
-    if [ -d "/var/mobile/Documents/wiki.qaq.apelin/SDKs/iphoneos16.4-7e4638db" ]; then
-        SDKROOT="/var/mobile/Documents/wiki.qaq.apelin/SDKs/iphoneos16.4-7e4638db"
+    if command -v xcrun >/dev/null 2>&1; then
+        SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
     elif [ -d "/usr/share/SDKs/iPhoneOS.sdk" ]; then
         SDKROOT="/usr/share/SDKs/iPhoneOS.sdk"
-    elif command -v xcrun >/dev/null 2>&1; then
-        SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
     else
         echo "error: could not locate iOS SDK; set SDKROOT" >&2
         exit 1
     fi
 fi
 
-# Default: pure software TCI mode (zero JIT / works on non-jailbroken iOS 14.0+)
+# Default to software TCI mode (no JIT required on iOS 14.0+)
 UNICORN_ENABLE_TCI="${UNICORN_ENABLE_TCI:-ON}"
 IOS_MIN_VERSION="${IOS_MIN_VERSION:-14.0}"
 UNICORN_ARCH="${UNICORN_ARCH:-aarch64}"
@@ -29,7 +27,7 @@ echo "UNICORN_ENABLE_TCI=$UNICORN_ENABLE_TCI IOS_MIN_VERSION=$IOS_MIN_VERSION UN
 
 CMAKE_EXTRA_ARGS=""
 if ! command -v ar >/dev/null 2>&1; then
-    for candidate in /usr/lib/llvm-*/bin/llvm-ar /private/var/containers/Bundle/Application/.jbroot-*/usr/lib/llvm-*/bin/llvm-ar; do
+    for candidate in /usr/lib/llvm-*/bin/llvm-ar; do
         if [ -x "$candidate" ]; then
             CMAKE_EXTRA_ARGS="$CMAKE_EXTRA_ARGS -DCMAKE_AR=$candidate"
             break
@@ -37,7 +35,7 @@ if ! command -v ar >/dev/null 2>&1; then
     done
 fi
 if ! command -v ranlib >/dev/null 2>&1; then
-    for candidate in /usr/lib/llvm-*/bin/llvm-ranlib /private/var/containers/Bundle/Application/.jbroot-*/usr/lib/llvm-*/bin/llvm-ranlib; do
+    for candidate in /usr/lib/llvm-*/bin/llvm-ranlib; do
         if [ -x "$candidate" ]; then
             CMAKE_EXTRA_ARGS="$CMAKE_EXTRA_ARGS -DCMAKE_RANLIB=$candidate"
             break
@@ -45,7 +43,7 @@ if ! command -v ranlib >/dev/null 2>&1; then
     done
 fi
 if ! command -v install_name_tool >/dev/null 2>&1; then
-    for candidate in /usr/lib/llvm-*/bin/llvm-install-name-tool /private/var/containers/Bundle/Application/.jbroot-*/usr/lib/llvm-*/bin/llvm-install-name-tool; do
+    for candidate in /usr/lib/llvm-*/bin/llvm-install-name-tool; do
         if [ -x "$candidate" ]; then
             CMAKE_EXTRA_ARGS="$CMAKE_EXTRA_ARGS -DCMAKE_INSTALL_NAME_TOOL=$candidate"
             break
