@@ -1,0 +1,4 @@
+module CUnicorn [system] {
+    header "CUnicorn.h"
+    export *
+}
