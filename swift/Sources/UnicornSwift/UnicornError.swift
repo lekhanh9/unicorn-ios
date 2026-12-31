@@ -1,4 +1,4 @@
-import CUnicorn
+import Unicorn
 import Foundation
 
 /// Errors returned by the Unicorn emulator engine.

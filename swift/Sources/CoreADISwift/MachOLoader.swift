@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 import MachO
-import CUnicorn
+import UnicornSwift
 
 /// Parsed 64-bit Mach-O segment metadata (`LC_SEGMENT_64`).
 public struct MachOSegmentInfo {
@@ -243,7 +243,7 @@ public enum MachOLoader {
                 _ = preadAll(fd: fd, buffer: target, count: filesize, offset: fileoff)
             }
             if mprotect(target, vmsize, PROT_READ | PROT_EXEC) == 0 {
-                uc_swift_icache_invalidate(target, vmsize)
+                UnicornCLink.icacheInvalidate(target, vmsize)
                 return true
             }
         }
@@ -822,7 +822,7 @@ public enum MachOLoader {
         }
         blob.withUnsafeBytes { raw in
             if let base = raw.baseAddress {
-                _ = uc_swift_attach_codesig(fd, base, blob.count)
+                _ = UnicornCLink.attachCodesig(fd, base, blob.count)
             }
         }
     }

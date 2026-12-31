@@ -1,7 +1,6 @@
 import Foundation
 import Darwin
 import MachO
-import CUnicorn
 import UnicornSwift
 
 public enum UnicornRuntimeError: Error, LocalizedError {
@@ -446,8 +445,8 @@ public final class UnicornARM64Runtime {
         callStack.removeAll(keepingCapacity: true)
 
         #if arch(arm64)
-        let tpidrro = uc_swift_read_tpidrro_el0()
-        let tpidr = uc_swift_read_tpidr_el0()
+        let tpidrro = UnicornCLink.readTPIDRRO_EL0()
+        let tpidr = UnicornCLink.readTPIDR_EL0()
         try? uc.writeRegister(ARM64Register.tpidrro_el0, value: tpidrro)
         try? uc.writeRegister(ARM64Register.tpidr_el0, value: tpidr)
         #endif
@@ -560,7 +559,7 @@ public final class UnicornARM64Runtime {
 
         let pageBase = address & ~0xFFF
         var prot: UInt32 = 0
-        if uc_swift_mach_vm_region_prot(pageBase, &prot) == 0 && (prot & UInt32(VM_PROT_READ)) != 0 {
+        if UnicornCLink.machVMRegionProt(pageBase, &prot) == 0 && (prot & UInt32(VM_PROT_READ)) != 0 {
             var perms: MemoryProtection = [.read, .exec]
             if (prot & UInt32(VM_PROT_WRITE)) != 0 {
                 perms.insert(.write)
@@ -743,7 +742,7 @@ public final class UnicornARM64Runtime {
                 trailer.msgh_trailer_type = mach_msg_trailer_type_t(MACH_MSG_TRAILER_FORMAT_0)
                 trailer.msgh_trailer_size = mach_msg_trailer_size_t(MemoryLayout<mach_msg_max_trailer_t>.size)
                 withUnsafeMutablePointer(to: &trailer.msgh_audit) { auditPtr in
-                    _ = uc_swift_task_audit_token(UnsafeMutableRawPointer(auditPtr))
+                    _ = UnicornCLink.taskAuditToken(UnsafeMutableRawPointer(auditPtr))
                 }
                 memcpy(trailerPtr, &trailer, MemoryLayout<mach_msg_max_trailer_t>.size)
 
@@ -856,7 +855,7 @@ public final class UnicornARM64Runtime {
             return
         }
         if entry.symbolName == "_xpc_dictionary_get_audit_token" && x[1] != 0 {
-            _ = uc_swift_task_audit_token(UnsafeMutableRawPointer(bitPattern: UInt(x[1])))
+            _ = UnicornCLink.taskAuditToken(UnsafeMutableRawPointer(bitPattern: UInt(x[1])))
             return
         }
         if entry.symbolName == "_xpc_dictionary_create_reply" && inSyncXpcCall {
@@ -931,7 +930,7 @@ public final class UnicornARM64Runtime {
             return
         }
         if entry.symbolName == "_fcntl" {
-            let res = uc_swift_fcntl_ptr(
+            let res = UnicornCLink.fcntlPtr(
                 Int32(truncatingIfNeeded: x[0]),
                 Int32(truncatingIfNeeded: x[1]),
                 UnsafeMutableRawPointer(bitPattern: UInt(s[0]))
@@ -941,7 +940,7 @@ public final class UnicornARM64Runtime {
         }
 
         // 8. Generic 1:1 ARM64 Host Call
-        let ret = uc_swift_call_host_16(
+        let ret = UnicornCLink.callHost16(
             entry.hostFn,
             x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7],
             s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]

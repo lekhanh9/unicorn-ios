@@ -9,13 +9,14 @@ iOS 14+, iOS Simulator, macOS 12+.
 
 ## Layout
 
-- `Sources/CUnicorn` - C bridge. Umbrella header for `unicorn/unicorn.h` and
-  non-variadic shim helpers for hooks, `uc_ctl`, host calls and Darwin calls.
-- `Sources/UnicornSwift` - Swift wrapper: `UnicornEngine`, registers, types,
-  errors.
+- `Sources/UnicornSwift` - Pure Swift package: `UnicornEngine`, registers, types,
+  errors, and `UnicornCLink` (the small ABI bridge for calls Swift cannot make
+  directly, such as variadic `uc_hook_add`/`uc_ctl`, `fcntl`, and Darwin calls).
 - `Sources/CoreADISwift` - Mach-O loader, sandbox hooks and ARM64 runtime for
   CoreADI / `adid` / `akd`.
 - `Tests/UnicornSwiftTests` - XCTest suite.
+
+There is no C target in this package.
 
 ## Use as a package dependency
 

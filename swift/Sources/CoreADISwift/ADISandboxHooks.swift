@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import MachO
 import CoreFoundation
-import CUnicorn
+import UnicornSwift
 
 /// Shared runtime isolation state for in-process `adid` hooks and MIG RPC dispatch.
 public final class ADISandboxState {
@@ -271,7 +271,7 @@ public enum ADISandboxHooks {
         let reqTrailer = reqBuf.advanced(by: alignedReqSz).bindMemory(to: mach_msg_max_trailer_t.self, capacity: 1)
         reqTrailer.pointee.msgh_trailer_type = mach_msg_trailer_type_t(MACH_MSG_TRAILER_FORMAT_0)
         reqTrailer.pointee.msgh_trailer_size = mach_msg_trailer_size_t(MemoryLayout<mach_msg_max_trailer_t>.size)
-        _ = uc_swift_task_audit_token(&reqTrailer.pointee.msgh_audit)
+        _ = UnicornCLink.taskAuditToken(&reqTrailer.pointee.msgh_audit)
 
         let repBuf = UnsafeMutableRawPointer.allocate(byteCount: repBufSize, alignment: 16)
         repBuf.initializeMemory(as: UInt8.self, repeating: 0, count: repBufSize)
@@ -338,7 +338,7 @@ public enum ADISandboxHooks {
         }
 
         return target.withCString { cPath in
-            uc_swift_open_with_mode(cPath, flags, effectiveMode)
+            UnicornCLink.openWithMode(cPath, flags: flags, mode: effectiveMode)
         }
     }
 
@@ -403,7 +403,7 @@ public enum ADISandboxHooks {
     }
 
     private static let hookCFRunLoopRun: @convention(c) () -> Void = {
-        uc_swift_trigger_runloop_longjmp()
+        UnicornCLink.triggerRunloopLongjmp()
     }
 
     private static let hookPtrace: @convention(c) (

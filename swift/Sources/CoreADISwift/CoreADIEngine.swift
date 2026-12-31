@@ -1,6 +1,5 @@
 import Foundation
 import Darwin
-import CUnicorn
 import UnicornSwift
 
 public enum CoreADIEngineMode: String, CustomStringConvertible {
@@ -321,7 +320,7 @@ public final class CoreADIEngine {
         argv[0] = arg0
         argv[1] = nil
 
-        let rc = uc_swift_run_adid_main_with_jmp(fn, 1, argv)
+        let rc = UnicornCLink.runAdidMainWithJmp(fn, argc: 1, argv: argv)
         guard rc == 0 else {
             throw CoreADIError.nativeLoadFailed
         }

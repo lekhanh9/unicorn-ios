@@ -1,4 +1,4 @@
-import CUnicorn
+import Unicorn
 import Foundation
 
 /// Swift wrapper around a `uc_engine` emulator instance.
@@ -207,12 +207,12 @@ public final class UnicornEngine {
 
     /// Flushes all TLB entries and translation block caches.
     public func flushTLB() throws {
-        try UnicornError.check(uc_swift_ctl_flush_tlb(handle))
+        try UnicornError.check(UnicornCLink.ctlFlushTLB(handle))
     }
 
     /// Sets the emulated CPU model (must be called immediately after engine initialization).
     public func setCPUModel(_ model: Int32) throws {
-        try UnicornError.check(uc_swift_ctl_set_cpu_model(handle, model))
+        try UnicornError.check(UnicornCLink.ctlSetCPUModel(handle, model: model))
     }
 
     /// Allocates and saves a snapshot of the current CPU context.
@@ -358,9 +358,17 @@ public final class UnicornEngine {
     ) throws -> HookHandle {
         var hook: uc_hook = 0
         // Balanced by Unmanaged.passUnretained(box).release() in removeHook(_:) / deinit,
-        // or immediately below if uc_swift_hook_add_0 fails.
+        // or immediately below if hook registration fails.
         let userData = Unmanaged.passRetained(box).toOpaque()
-        let err = uc_swift_hook_add_0(handle, &hook, type, callback, userData, begin, end)
+        let err = UnicornCLink.hookAdd0(
+            handle,
+            &hook,
+            type: type,
+            callback: callback,
+            userData: userData,
+            begin: begin,
+            end: end
+        )
         if err != UC_ERR_OK {
             Unmanaged<Box>.fromOpaque(userData).release()
             try UnicornError.check(err)

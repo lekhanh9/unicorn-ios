@@ -1,4 +1,4 @@
-import CUnicorn
+import Unicorn
 import Foundation
 
 /// CPU architecture supported by Unicorn.

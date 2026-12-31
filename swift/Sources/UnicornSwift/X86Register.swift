@@ -1,4 +1,4 @@
-import CUnicorn
+import Unicorn
 import Foundation
 
 /// x86 / x86-64 CPU register identifiers matching `uc_x86_reg`.

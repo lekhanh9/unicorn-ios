@@ -1,4 +1,4 @@
-import CUnicorn
+import Unicorn
 import Foundation
 
 /// ARM64 (AArch64) CPU register identifiers matching `uc_arm64_reg`.

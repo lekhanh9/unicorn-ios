@@ -24,19 +24,13 @@ let package = Package(
             checksum: "2b446d736f327bfa3f1f5bf891dc752acb188d3f57c8c7ae38b7891b1c58e0ac"
         ),
         .target(
-            name: "CUnicorn",
-            dependencies: ["Unicorn"],
-            path: "Sources/CUnicorn",
-            publicHeadersPath: "include"
-        ),
-        .target(
             name: "UnicornSwift",
-            dependencies: ["CUnicorn"],
+            dependencies: ["Unicorn"],
             path: "Sources/UnicornSwift"
         ),
         .target(
             name: "CoreADISwift",
-            dependencies: ["UnicornSwift", "CUnicorn"],
+            dependencies: ["UnicornSwift"],
             path: "Sources/CoreADISwift",
             linkerSettings: [
                 .linkedFramework("CoreFoundation"),
